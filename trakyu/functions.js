@@ -304,7 +304,9 @@ tooltipManager.attachTooltipEvents('tooltip-no-acceso');
                 var totalDays = 0, weightedSum = 0;
                 gantt.eachTask(function(child) {
                     if (gantt.hasChild(child.id)) return;
-                    var days = Math.round((child.end_date - child.start_date) / 86400000);
+                    if (child.type === gantt.config.types.milestone) return;
+                    // end_date is inclusive: a same-day task weighs 1 day
+                    var days = Math.round((child.end_date - child.start_date) / 86400000) + 1;
                     totalDays += days;
                     weightedSum += days * (child.progress || 0);
                 }, task.id);

@@ -14,6 +14,17 @@ window.initSCurve = function() {
 
     // ---- Data helpers ----
 
+    // Bubble sends dates truncated to 00:00, so end_date is the last working day (inclusive).
+    // Returns the exclusive end, so a task that starts and ends on the same day weighs 1 day, not 0.
+    function getExclusiveEnd(endDate) {
+        return gantt.date.add(endDate, 1, "day");
+    }
+
+    // Milestones carry no work, so they stay out of the weighting
+    function isMilestone(task) {
+        return task.type === gantt.config.types.milestone;
+    }
+
     // Builds an ordered array of period-end Date objects spanning all tasks.
     // Avoids the undocumented trace_x internal; derives dates from getSubtaskDates() + scale unit.
     function getChartScaleRange() {
@@ -39,10 +50,11 @@ window.initSCurve = function() {
         var todayTs = gantt.date.add(gantt.date[step + "_start"](new Date(today)), 1, step).valueOf();
 
         gantt.eachTask(function(task) {
-            if (gantt.hasChild(task.id) || !task.duration) return;
+            if (gantt.hasChild(task.id) || isMilestone(task)) return;
+            var taskEnd = getExclusiveEnd(task.end_date);
 
             var currDate = gantt.date[step + "_start"](new Date(task.start_date));
-            while (currDate < task.end_date) {
+            while (currDate < taskEnd) {
                 var date = currDate;
                 currDate = gantt.date.add(currDate, 1, step);
                 if (!gantt.isWorkTime({ date: date, task: task, unit: step })) continue;
@@ -51,7 +63,7 @@ window.initSCurve = function() {
                 if (!timegrid[ts]) timegrid[ts] = { planned: 0, real: 0 };
                 // Weight by actual days the task occupies in this period (MS Project method)
                 var overlapStart = date        > task.start_date ? date        : task.start_date;
-                var overlapEnd   = currDate    < task.end_date   ? currDate    : task.end_date;
+                var overlapEnd   = currDate    < taskEnd         ? currDate    : taskEnd;
                 var daysInPeriod = Math.max(0, (overlapEnd - overlapStart) / 86400000);
                 timegrid[ts].planned += daysInPeriod;
             }
@@ -60,8 +72,8 @@ window.initSCurve = function() {
             // so the total at today equals the Gantt "Avance" column (sum of days x progress).
             var progress = task.progress || 0;
             if (progress <= 0) return;
-            var workDone = progress * (task.end_date - task.start_date) / 86400000;
-            var elapsedEnd = task.end_date < today ? task.end_date : today;
+            var workDone = progress * (taskEnd - task.start_date) / 86400000;
+            var elapsedEnd = taskEnd < today ? taskEnd : today;
 
             if (task.start_date >= elapsedEnd) {
                 // Not started yet but already has progress: count it in the current period
@@ -132,8 +144,10 @@ window.initSCurve = function() {
 
         window.BUBBLE_BASELINE_TASKS.forEach(function(bt) {
             var startDate = new Date(bt.start_date);
-            var endDate   = new Date(bt.end_date);
-            if (!startDate || !endDate || startDate >= endDate) return;
+            var endDate   = getExclusiveEnd(new Date(bt.end_date));
+            if (isNaN(startDate) || isNaN(endDate) || startDate >= endDate) return;
+            // Baseline rows have no type: look it up on the live task
+            if (gantt.isTaskExists(bt.ref_task_id) && isMilestone(gantt.getTask(bt.ref_task_id))) return;
 
             var currDate = gantt.date[step + "_start"](new Date(startDate));
             while (currDate < endDate) {
@@ -214,20 +228,24 @@ window.initSCurve = function() {
         }
 
         datasets.push(
+            // Chart.js 2 draws datasets last to first: Real goes before Teórico so it stays on top.
+            // Teórico is wider so both remain visible when they overlap exactly.
             {
-                label: "Teórico",
-                borderColor: "#2563eb",
-                backgroundColor: "rgba(37,99,235,0.08)",
-                data: values.planned,
+                label: "Real",
+                borderColor: "#36ac81",
+                backgroundColor: "rgba(54,172,129,0.08)",
+                borderWidth: 2,
+                data: values.real,
                 fill: true,
                 cubicInterpolationMode: "monotone",
                 pointRadius: 0
             },
             {
-                label: "Real",
-                borderColor: "#36ac81",
-                backgroundColor: "rgba(54,172,129,0.08)",
-                data: values.real,
+                label: "Teórico",
+                borderColor: "#2563eb",
+                backgroundColor: "rgba(37,99,235,0.08)",
+                borderWidth: 5,
+                data: values.planned,
                 fill: true,
                 cubicInterpolationMode: "monotone",
                 pointRadius: 0
