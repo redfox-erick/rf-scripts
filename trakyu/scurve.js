@@ -212,24 +212,9 @@ window.initSCurve = function() {
         var values   = getProgressLine();
         var baseline = getBaselineLine();
 
-        var datasets = [];
-
-        if (baseline) {
-            datasets.push({
-                label: "Línea Base",
-                borderColor: "#f59e0b",
-                backgroundColor: "transparent",
-                data: baseline,
-                borderDash: [6, 4],
-                fill: false,
-                cubicInterpolationMode: "monotone",
-                pointRadius: 0
-            });
-        }
-
-        datasets.push(
-            // Chart.js 2 draws datasets last to first: Real goes before Teórico so it stays on top.
-            // Teórico is wider so both remain visible when they overlap exactly.
+        // Chart.js 2 draws datasets last to first, so Real goes first to stay on top.
+        // Widths decrease toward the top so lines remain visible when they overlap exactly.
+        var datasets = [
             {
                 label: "Real",
                 borderColor: "#36ac81",
@@ -239,12 +224,29 @@ window.initSCurve = function() {
                 fill: true,
                 cubicInterpolationMode: "monotone",
                 pointRadius: 0
-            },
+            }
+        ];
+
+        if (baseline) {
+            datasets.push({
+                label: "Línea Base",
+                borderColor: "#f59e0b",
+                backgroundColor: "transparent",
+                data: baseline,
+                borderWidth: 4,
+                borderDash: [6, 4],
+                fill: false,
+                cubicInterpolationMode: "monotone",
+                pointRadius: 0
+            });
+        }
+
+        datasets.push(
             {
                 label: "Teórico",
                 borderColor: "#2563eb",
                 backgroundColor: "rgba(37,99,235,0.08)",
-                borderWidth: 5,
+                borderWidth: 6,
                 data: values.planned,
                 fill: true,
                 cubicInterpolationMode: "monotone",
